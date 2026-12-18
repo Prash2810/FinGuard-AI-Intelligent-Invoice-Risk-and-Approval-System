@@ -7,7 +7,10 @@
     "dev": "tsx server/index.ts",
     "build": "tsc -b && vite build",
     "start": "NODE_ENV=production tsx server/index.ts",
-    "preview": "vite preview --host 0.0.0.0 --port 5000"
+    "preview": "vite preview --host 0.0.0.0 --port 5000",
+    "db:schema": "tsx server/db/applySchema.ts",
+    "db:seed": "tsx server/db/seed.ts",
+    "test": "tsx --test server/__tests__/*.test.ts"
   },
   "dependencies": {
     "@types/express": "^5.0.6",
