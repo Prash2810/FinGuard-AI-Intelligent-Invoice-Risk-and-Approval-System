@@ -57,7 +57,7 @@ const PLANNED_POLICY_CARDS = [
 export function AdminDashboardPage() {
   return (
     <div className="space-y-6">
-      <DemoBanner message="Stage 1 Admin Dashboard — Read-only structural preview of governance controls. Policy editing, role-based access, and audit persistence will be built in later stages." />
+      <DemoBanner message="Stage 2 Admin Dashboard Preview — Read-only structural preview of governance controls. Policy editing, role-based access, and audit persistence are not part of Stage 2." />
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -71,7 +71,7 @@ export function AdminDashboardPage() {
         </div>
         <span className="inline-flex items-center gap-1.5 self-start rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 shadow-2xs">
           <Lock className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-          <span>Editing disabled in Stage 1</span>
+          <span>Read-only preview (Stage 2)</span>
         </span>
       </div>
 

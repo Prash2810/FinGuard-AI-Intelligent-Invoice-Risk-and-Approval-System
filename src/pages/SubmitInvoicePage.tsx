@@ -1,18 +1,31 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import {
   AlertCircle,
   CheckCircle2,
   ClipboardCheck,
-  Info,
+  Database,
+  Loader2,
   RotateCcw,
   Sparkles,
 } from "lucide-react";
-import { DemoBanner } from "@/components/common/DemoBanner";
+import {
+  ApiRequestError,
+  fetchPurchaseOrders,
+  submitInvoice,
+} from "@/api/invoices";
+import {
+  ApprovalStatusBadge,
+  PoMatchBadge,
+  RecommendationBadge,
+  RiskBadge,
+} from "@/components/common/StatusBadge";
 import type {
+  Invoice,
   InvoiceFormErrors,
   InvoiceFormValues,
   NavigationRoute,
+  PurchaseOrder,
   VendorStatus,
 } from "@/types/invoice";
 import {
@@ -59,9 +72,21 @@ export function SubmitInvoicePage({ onNavigate }: SubmitInvoicePageProps) {
   const [touched, setTouched] = useState<
     Partial<Record<keyof InvoiceFormValues, boolean>>
   >({});
-  const [submittedDemo, setSubmittedDemo] = useState<InvoiceFormValues | null>(
-    null
-  );
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [savedResult, setSavedResult] = useState<{
+    invoice: Invoice;
+    purchaseOrder: PurchaseOrder | null;
+  } | null>(null);
+  const [referencePos, setReferencePos] = useState<PurchaseOrder[]>([]);
+
+  useEffect(() => {
+    fetchPurchaseOrders()
+      .then((res) => setReferencePos(res.purchaseOrders))
+      .catch(() => {
+        // Non-blocking reference panel
+      });
+  }, []);
 
   const handleChange = <K extends keyof InvoiceFormValues>(
     field: K,
@@ -69,6 +94,7 @@ export function SubmitInvoicePage({ onNavigate }: SubmitInvoicePageProps) {
   ) => {
     const nextValues = { ...values, [field]: value };
     setValues(nextValues);
+    setSubmitError(null);
 
     if (touched[field] || errors[field]) {
       const nextErrors = validateInvoiceForm(nextValues);
@@ -86,8 +112,10 @@ export function SubmitInvoicePage({ onNavigate }: SubmitInvoicePageProps) {
     setErrors((prev) => ({ ...prev, [field]: nextErrors[field] }));
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setSubmitError(null);
+
     const validationErrors = validateInvoiceForm(values);
     setErrors(validationErrors);
     setTouched({
@@ -104,21 +132,40 @@ export function SubmitInvoicePage({ onNavigate }: SubmitInvoicePageProps) {
       return;
     }
 
-    setSubmittedDemo({ ...values });
+    setSubmitting(true);
+    try {
+      const result = await submitInvoice(values);
+      setSavedResult(result);
+    } catch (err) {
+      if (err instanceof ApiRequestError) {
+        if (err.fieldErrors) {
+          setErrors(err.fieldErrors);
+        }
+        setSubmitError(err.message);
+      } else {
+        setSubmitError(
+          "An unexpected error occurred while submitting the invoice."
+        );
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleReset = () => {
     setValues(INITIAL_FORM_VALUES);
     setErrors({});
     setTouched({});
-    setSubmittedDemo(null);
+    setSubmitError(null);
+    setSavedResult(null);
   };
 
   const handleLoadSample = () => {
     setValues(SAMPLE_FORM_VALUES);
     setErrors({});
     setTouched({});
-    setSubmittedDemo(null);
+    setSubmitError(null);
+    setSavedResult(null);
   };
 
   const inputBaseClass =
@@ -131,16 +178,14 @@ export function SubmitInvoicePage({ onNavigate }: SubmitInvoicePageProps) {
 
   return (
     <div className="space-y-6">
-      <DemoBanner message="Stage 1 Intake Form — Validates required fields in your browser and displays a demo confirmation. Invoices are not saved to a database or evaluated by an AI risk model yet." />
-
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-xl font-semibold tracking-tight text-slate-900">
             Submit Invoice
           </h2>
           <p className="mt-0.5 text-sm text-slate-600">
-            Capture vendor billing details for future risk scoring and approval
-            routing.
+            Server-validated intake with deterministic risk scoring, PO checks,
+            and PostgreSQL persistence.
           </p>
         </div>
 
@@ -148,7 +193,8 @@ export function SubmitInvoicePage({ onNavigate }: SubmitInvoicePageProps) {
           <button
             type="button"
             onClick={handleLoadSample}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-xs transition hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+            disabled={submitting}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-xs transition hover:bg-slate-50 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
           >
             <Sparkles className="h-4 w-4 text-indigo-600" aria-hidden="true" />
             <span>Fill Sample Values</span>
@@ -156,7 +202,8 @@ export function SubmitInvoicePage({ onNavigate }: SubmitInvoicePageProps) {
           <button
             type="button"
             onClick={handleReset}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-xs transition hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+            disabled={submitting}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-xs transition hover:bg-slate-50 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
           >
             <RotateCcw className="h-4 w-4" aria-hidden="true" />
             <span>Reset</span>
@@ -165,11 +212,11 @@ export function SubmitInvoicePage({ onNavigate }: SubmitInvoicePageProps) {
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        {/* Main Form or Demo Confirmation */}
+        {/* Main Form or Persisted Evaluation Result */}
         <div className="lg:col-span-2">
-          {submittedDemo ? (
+          {savedResult ? (
             <section
-              aria-labelledby="demo-confirmation-heading"
+              aria-labelledby="evaluation-result-heading"
               className="rounded-xl border border-emerald-200 bg-white p-6 shadow-xs"
             >
               <div className="flex items-start gap-3.5">
@@ -179,32 +226,67 @@ export function SubmitInvoicePage({ onNavigate }: SubmitInvoicePageProps) {
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3
-                      id="demo-confirmation-heading"
+                      id="evaluation-result-heading"
                       className="text-base font-semibold text-slate-900"
                     >
-                      Demo Form Validated Successfully
+                      Invoice Saved &amp; Evaluated
                     </h3>
-                    <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800">
-                      Demo Confirmation Only
+                    <span className="font-mono-code rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
+                      Record #{savedResult.invoice.id}
                     </span>
                   </div>
                   <p className="mt-1 text-sm text-slate-600">
-                    All required fields passed client-side validation.{" "}
+                    Persisted to PostgreSQL and scored using deterministic
+                    rules.{" "}
                     <strong className="font-semibold text-slate-800">
-                      This record has not been saved to a database or
-                      risk-assessed by AI yet.
+                      The recommendation below is advisory only — not an actual
+                      approval or rejection.
                     </strong>
                   </p>
                 </div>
               </div>
 
-              <dl className="mt-6 grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-2">
+              {/* Risk & Recommendation Summary */}
+              <div className="mt-5 flex flex-wrap items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/80 p-4">
+                <RiskBadge
+                  level={savedResult.invoice.riskLevel}
+                  score={savedResult.invoice.riskScore}
+                />
+                <RecommendationBadge
+                  recommendation={savedResult.invoice.recommendation}
+                />
+                <ApprovalStatusBadge status={savedResult.invoice.status} />
+                <PoMatchBadge status={savedResult.invoice.poMatchStatus} />
+                {savedResult.invoice.isDuplicate && (
+                  <span className="rounded-md border border-rose-200 bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-800">
+                    Duplicate Invoice #
+                  </span>
+                )}
+              </div>
+
+              {/* Reason List */}
+              <div className="mt-5">
+                <h4 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+                  Deterministic Evaluation Reasons
+                </h4>
+                <ul className="mt-2 space-y-1.5 rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700">
+                  {savedResult.invoice.riskReasons.map((reason, idx) => (
+                    <li key={idx} className="flex items-start gap-2">
+                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-indigo-500" />
+                      <span>{reason}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {/* Submitted Record Details */}
+              <dl className="mt-5 grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-2">
                 <div>
                   <dt className="text-xs font-medium text-slate-500">
                     Invoice Number
                   </dt>
                   <dd className="font-mono-code mt-1 text-sm font-semibold text-slate-900">
-                    {submittedDemo.invoiceNumber}
+                    {savedResult.invoice.invoiceNumber}
                   </dd>
                 </div>
                 <div>
@@ -212,7 +294,7 @@ export function SubmitInvoicePage({ onNavigate }: SubmitInvoicePageProps) {
                     Vendor Name
                   </dt>
                   <dd className="mt-1 text-sm font-semibold text-slate-900">
-                    {submittedDemo.vendorName}
+                    {savedResult.invoice.vendorName}
                   </dd>
                 </div>
                 <div>
@@ -220,7 +302,7 @@ export function SubmitInvoicePage({ onNavigate }: SubmitInvoicePageProps) {
                     Invoice Amount
                   </dt>
                   <dd className="mt-1 text-sm font-semibold text-slate-900 tabular-nums">
-                    {formatCurrency(Number(submittedDemo.amount))}
+                    {formatCurrency(savedResult.invoice.amount)}
                   </dd>
                 </div>
                 <div>
@@ -228,33 +310,24 @@ export function SubmitInvoicePage({ onNavigate }: SubmitInvoicePageProps) {
                     PO Number
                   </dt>
                   <dd className="font-mono-code mt-1 text-sm font-semibold text-slate-900">
-                    {submittedDemo.poNumber}
+                    {savedResult.invoice.poNumber ?? "None provided"}
                   </dd>
                 </div>
                 <div>
                   <dt className="text-xs font-medium text-slate-500">
-                    Invoice Date
+                    Invoice Date / Due Date
                   </dt>
                   <dd className="mt-1 text-sm font-medium text-slate-900 tabular-nums">
-                    {formatDate(submittedDemo.invoiceDate)}
+                    {formatDate(savedResult.invoice.invoiceDate)} &rarr;{" "}
+                    {formatDate(savedResult.invoice.dueDate)}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs font-medium text-slate-500">
-                    Due Date
-                  </dt>
-                  <dd className="mt-1 text-sm font-medium text-slate-900 tabular-nums">
-                    {formatDate(submittedDemo.dueDate)}
-                  </dd>
-                </div>
-                <div className="sm:col-span-2">
                   <dt className="text-xs font-medium text-slate-500">
                     Vendor Status
                   </dt>
                   <dd className="mt-1 text-sm font-medium text-slate-900">
-                    {submittedDemo.vendorStatus
-                      ? VENDOR_STATUS_LABELS[submittedDemo.vendorStatus]
-                      : "—"}
+                    {VENDOR_STATUS_LABELS[savedResult.invoice.vendorStatus]}
                   </dd>
                 </div>
               </dl>
@@ -265,7 +338,14 @@ export function SubmitInvoicePage({ onNavigate }: SubmitInvoicePageProps) {
                   onClick={handleReset}
                   className="inline-flex items-center justify-center rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-xs transition hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                 >
-                  Submit Another Demo Invoice
+                  Submit Another Invoice
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate("invoice-register")}
+                  className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 shadow-xs transition hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                >
+                  View in Invoice Register
                 </button>
                 <button
                   type="button"
@@ -278,9 +358,9 @@ export function SubmitInvoicePage({ onNavigate }: SubmitInvoicePageProps) {
             </section>
           ) : (
             <form
-              onSubmit={handleSubmit}
+              onSubmit={(e) => void handleSubmit(e)}
               noValidate
-              aria-label="Submit invoice demo form"
+              aria-label="Submit invoice form"
               className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs"
             >
               <div className="border-b border-slate-100 pb-4">
@@ -288,10 +368,21 @@ export function SubmitInvoicePage({ onNavigate }: SubmitInvoicePageProps) {
                   Invoice Details
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  All fields marked with <span className="text-rose-600">*</span>{" "}
-                  are required for validation.
+                  Fields marked with <span className="text-rose-600">*</span>{" "}
+                  are required. PO Number is optional, but omitting it adds risk
+                  points.
                 </p>
               </div>
+
+              {submitError && (
+                <div
+                  role="alert"
+                  className="mt-4 flex items-start gap-2.5 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-3 text-sm text-rose-800"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                  <span>{submitError}</span>
+                </div>
+              )}
 
               <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2">
                 {/* Invoice Number */}
@@ -337,24 +428,26 @@ export function SubmitInvoicePage({ onNavigate }: SubmitInvoicePageProps) {
                     htmlFor="po-number"
                     className="block text-sm font-medium text-slate-700"
                   >
-                    PO Number <span className="text-rose-600">*</span>
+                    PO Number{" "}
+                    <span className="text-xs font-normal text-slate-400">
+                      (Optional)
+                    </span>
                   </label>
                   <input
                     id="po-number"
                     name="poNumber"
                     type="text"
-                    required
                     value={values.poNumber}
                     onChange={(e) => handleChange("poNumber", e.target.value)}
                     onBlur={() => handleBlur("poNumber")}
                     placeholder="e.g., PO-88502"
                     aria-invalid={Boolean(errors.poNumber)}
                     aria-describedby={
-                      errors.poNumber ? "po-number-error" : undefined
+                      errors.poNumber ? "po-number-error" : "po-number-hint"
                     }
                     className={`${getFieldClass("poNumber")} font-mono-code`}
                   />
-                  {errors.poNumber && (
+                  {errors.poNumber ? (
                     <p
                       id="po-number-error"
                       role="alert"
@@ -362,6 +455,14 @@ export function SubmitInvoicePage({ onNavigate }: SubmitInvoicePageProps) {
                     >
                       <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                       <span>{errors.poNumber}</span>
+                    </p>
+                  ) : (
+                    <p
+                      id="po-number-hint"
+                      className="mt-1 text-[11px] text-slate-500"
+                    >
+                      Matched against reference POs for vendor &amp; amount
+                      variance.
                     </p>
                   )}
                 </div>
@@ -569,81 +670,95 @@ export function SubmitInvoicePage({ onNavigate }: SubmitInvoicePageProps) {
 
               <div className="mt-6 flex flex-col gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-xs text-slate-500">
-                  Submitting validates fields locally and shows a demo
-                  confirmation only.
+                  Evaluates deterministic risk rules and persists to PostgreSQL.
                 </p>
                 <button
                   type="submit"
-                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white shadow-xs transition hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                  disabled={submitting}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white shadow-xs transition hover:bg-slate-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
                 >
-                  <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
-                  <span>Validate &amp; Preview Demo Submission</span>
+                  {submitting ? (
+                    <Loader2
+                      className="h-4 w-4 animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  <span>
+                    {submitting
+                      ? "Evaluating & Saving..."
+                      : "Evaluate & Save Invoice"}
+                  </span>
                 </button>
               </div>
             </form>
           )}
         </div>
 
-        {/* Side Guidance Panel */}
+        {/* Side Panel: Deterministic Rules & Reference POs */}
         <aside className="space-y-4">
           <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
             <div className="flex items-center gap-2">
-              <Info className="h-4 w-4 text-indigo-600" aria-hidden="true" />
+              <Database className="h-4 w-4 text-emerald-600" aria-hidden="true" />
               <h3 className="text-sm font-semibold text-slate-900">
-                Stage 1 Scope
+                Active Stage 2 Checks
               </h3>
             </div>
-            <ul className="mt-3 space-y-2.5 text-xs leading-relaxed text-slate-600">
+            <ul className="mt-3 space-y-2 text-xs leading-relaxed text-slate-600">
+              <li className="flex items-start gap-2">
+                <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
+                <span>Duplicate invoice number lookup against PostgreSQL</span>
+              </li>
               <li className="flex items-start gap-2">
                 <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
                 <span>
-                  <strong className="font-medium text-slate-800">
-                    Active now:
-                  </strong>{" "}
-                  Required field checks, positive amount validation, and due
-                  date ordering.
+                  PO presence, vendor match, and authorized amount variance
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
+                <span>
+                  Vendor status, amount thresholds, and payment-window checks
                 </span>
               </li>
               <li className="flex items-start gap-2">
                 <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-slate-300" />
                 <span>
-                  <strong className="font-medium text-slate-800">
-                    Planned later:
-                  </strong>{" "}
-                  PostgreSQL persistence, duplicate invoice detection, PO
-                  matching, and AI risk scoring.
+                  Outputs an advisory recommendation (no auto-approval execution)
                 </span>
               </li>
             </ul>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-slate-900 p-5 text-white shadow-xs">
-            <h3 className="text-sm font-semibold">Planned Approval Pipeline</h3>
-            <p className="mt-1 text-xs leading-relaxed text-slate-300">
-              In later stages, validated invoices will move through automated
-              controls before payment release:
-            </p>
-            <ol className="mt-3.5 space-y-2 text-xs text-slate-300">
-              <li className="flex items-center gap-2.5">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-800 text-[11px] font-semibold text-indigo-300">
-                  1
-                </span>
-                <span>Persist record &amp; check duplicate invoice numbers</span>
-              </li>
-              <li className="flex items-center gap-2.5">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-800 text-[11px] font-semibold text-indigo-300">
-                  2
-                </span>
-                <span>Run AI risk scoring &amp; PO variance checks</span>
-              </li>
-              <li className="flex items-center gap-2.5">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-800 text-[11px] font-semibold text-indigo-300">
-                  3
-                </span>
-                <span>Route to finance approvers by risk tier</span>
-              </li>
-            </ol>
-          </div>
+          {referencePos.length > 0 && (
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+              <h3 className="text-sm font-semibold text-slate-900">
+                Reference POs (Seeded Demo)
+              </h3>
+              <p className="mt-1 text-xs text-slate-500">
+                Use these PO numbers to test matching, vendor mismatch, or
+                amount variance rules:
+              </p>
+              <ul className="mt-3 divide-y divide-slate-100 text-xs">
+                {referencePos.slice(0, 5).map((po) => (
+                  <li key={po.poNumber} className="py-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono-code font-semibold text-slate-900">
+                        {po.poNumber}
+                      </span>
+                      <span className="font-medium text-slate-700 tabular-nums">
+                        {formatCurrency(po.authorizedAmount, true)}
+                      </span>
+                    </div>
+                    <div className="truncate text-[11px] text-slate-500">
+                      {po.vendorName}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </aside>
       </div>
     </div>

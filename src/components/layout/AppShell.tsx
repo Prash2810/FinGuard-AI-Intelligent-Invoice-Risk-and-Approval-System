@@ -128,15 +128,14 @@ export function AppShell({ activeRoute, onNavigate, children }: AppShellProps) {
           <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-slate-200">
-                Stage 1 Build
+                Stage 2 Build
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
-                Demo UI
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                DB + Rules
               </span>
             </div>
             <p className="mt-1.5 text-[11px] leading-relaxed text-slate-400">
-              Frontend foundation using sample data. No backend or live AI
-              connected yet.
+              PostgreSQL persistence &amp; deterministic risk rules active.
             </p>
           </div>
         </div>
@@ -199,12 +198,12 @@ export function AppShell({ activeRoute, onNavigate, children }: AppShellProps) {
           </div>
 
           <div className="flex shrink-0 items-center gap-2.5">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800">
               <span
-                className="h-1.5 w-1.5 rounded-full bg-amber-500"
+                className="h-1.5 w-1.5 rounded-full bg-emerald-500"
                 aria-hidden="true"
               />
-              <span>Sample Data</span>
+              <span>Live DB &amp; Rules</span>
             </span>
           </div>
         </header>

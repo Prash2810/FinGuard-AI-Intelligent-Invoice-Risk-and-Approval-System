@@ -19,20 +19,73 @@ export type VendorStatus =
   | "under_review"
   | "watchlist";
 
-export interface DemoInvoice {
-  id: string;
+export type ApprovalRecommendation =
+  | "recommend_standard_approval"
+  | "recommend_manager_review"
+  | "recommend_escalate_hold";
+
+export type PoMatchStatus =
+  | "matched"
+  | "amount_mismatch"
+  | "vendor_mismatch"
+  | "not_found"
+  | "not_provided";
+
+export interface Invoice {
+  id: number;
   invoiceNumber: string;
   vendorName: string;
   amount: number;
-  poNumber: string;
+  poNumber: string | null;
   invoiceDate: string; // YYYY-MM-DD
   dueDate: string; // YYYY-MM-DD
   vendorStatus: VendorStatus;
-  riskLevel: RiskLevel;
-  riskScore: number; // 0-100 sample score for Stage 1 display
-  status: ApprovalStatus;
   department: string;
-  sampleRiskNote: string;
+  riskScore: number; // 0-100 deterministic score
+  riskLevel: RiskLevel;
+  riskReasons: string[];
+  recommendation: ApprovalRecommendation;
+  status: ApprovalStatus;
+  poMatchStatus: PoMatchStatus;
+  isDuplicate: boolean;
+  isDemo: boolean;
+  createdAt: string;
+}
+
+export interface PurchaseOrder {
+  poNumber: string;
+  vendorName: string;
+  authorizedAmount: number;
+  department: string;
+  status: string;
+  isDemo?: boolean;
+}
+
+export interface OverviewMetrics {
+  totalInvoices: number;
+  totalValue: number;
+  averageValue: number;
+  pendingApprovalCount: number;
+  pendingApprovalValue: number;
+  highRiskCount: number;
+  highRiskValue: number;
+  highRiskShare: number;
+  demoCount: number;
+}
+
+export interface RiskDistributionItem {
+  level: RiskLevel;
+  label: string;
+  count: number;
+  percentage: number;
+  totalValue: number;
+  description: string;
+}
+
+export interface OverviewResponse {
+  metrics: OverviewMetrics;
+  riskDistribution: RiskDistributionItem[];
+  recentInvoices: Invoice[];
 }
 
 export interface InvoiceFormValues {
@@ -53,13 +106,4 @@ export interface InvoiceFormErrors {
   invoiceDate?: string;
   dueDate?: string;
   vendorStatus?: string;
-}
-
-export interface RiskDistributionItem {
-  level: RiskLevel;
-  label: string;
-  count: number;
-  percentage: number;
-  totalValue: number;
-  description: string;
 }

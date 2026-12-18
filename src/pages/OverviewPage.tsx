@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  AlertCircle,
   AlertTriangle,
   ArrowRight,
   Clock,
@@ -9,19 +10,18 @@ import {
   RefreshCw,
   Search,
 } from "lucide-react";
-import { DemoBanner } from "@/components/common/DemoBanner";
+import { fetchOverview } from "@/api/invoices";
 import { EmptyState } from "@/components/common/EmptyState";
 import { OverviewLoadingSkeleton } from "@/components/common/LoadingSkeleton";
 import {
   ApprovalStatusBadge,
   RiskBadge,
 } from "@/components/common/StatusBadge";
-import {
-  DEMO_INVOICES,
-  computeOverviewMetrics,
-  computeRiskDistribution,
-} from "@/data/demoInvoices";
-import type { NavigationRoute, RiskLevel } from "@/types/invoice";
+import type {
+  NavigationRoute,
+  OverviewResponse,
+  RiskLevel,
+} from "@/types/invoice";
 import { formatCurrency, formatDate } from "@/utils/formatters";
 
 interface OverviewPageProps {
@@ -29,35 +29,46 @@ interface OverviewPageProps {
 }
 
 export function OverviewPage({ onNavigate }: OverviewPageProps) {
+  const [data, setData] = useState<OverviewResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [riskFilter, setRiskFilter] = useState<RiskLevel | "all">("all");
-  const [isSimulatingLoad, setIsSimulatingLoad] = useState(false);
 
-  const metrics = useMemo(() => computeOverviewMetrics(DEMO_INVOICES), []);
-  const riskDistribution = useMemo(
-    () => computeRiskDistribution(DEMO_INVOICES),
-    []
-  );
+  const loadOverview = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await fetchOverview();
+      setData(response);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to load overview metrics from the server."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  const recentInvoices = useMemo(() => {
+  useEffect(() => {
+    void loadOverview();
+  }, [loadOverview]);
+
+  const filteredRecentInvoices = useMemo(() => {
+    if (!data) return [];
     const query = searchQuery.trim().toLowerCase();
-    return DEMO_INVOICES.filter((inv) => {
+    return data.recentInvoices.filter((inv) => {
       const matchesRisk = riskFilter === "all" || inv.riskLevel === riskFilter;
       const matchesQuery =
         !query ||
         inv.invoiceNumber.toLowerCase().includes(query) ||
         inv.vendorName.toLowerCase().includes(query) ||
-        inv.poNumber.toLowerCase().includes(query);
+        (inv.poNumber ?? "").toLowerCase().includes(query);
       return matchesRisk && matchesQuery;
-    }).slice(0, 6);
-  }, [searchQuery, riskFilter]);
-
-  const handleSimulateRefresh = () => {
-    setIsSimulatingLoad(true);
-    window.setTimeout(() => {
-      setIsSimulatingLoad(false);
-    }, 650);
-  };
+    });
+  }, [data, searchQuery, riskFilter]);
 
   const resetFilters = () => {
     setSearchQuery("");
@@ -66,29 +77,28 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
 
   return (
     <div className="space-y-6">
-      <DemoBanner />
-
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-xl font-semibold tracking-tight text-slate-900">
             Accounts Payable Risk Overview
           </h2>
           <p className="mt-0.5 text-sm text-slate-600">
-            Summary of invoice volume, approval queue, and sample risk exposure.
+            Live PostgreSQL summary of invoice volume, approval queue, and
+            deterministic risk exposure.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            onClick={handleSimulateRefresh}
-            disabled={isSimulatingLoad}
+            onClick={() => void loadOverview()}
+            disabled={loading}
             className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-xs transition hover:bg-slate-50 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
           >
             <RefreshCw
-              className={`h-4 w-4 ${isSimulatingLoad ? "animate-spin" : ""}`}
+              className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
               aria-hidden="true"
             />
-            <span>Preview Loading State</span>
+            <span>Refresh</span>
           </button>
           <button
             type="button"
@@ -101,9 +111,28 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
         </div>
       </div>
 
-      {isSimulatingLoad ? (
+      {error && (
+        <div
+          role="alert"
+          className="flex flex-col gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3.5 text-sm text-rose-900 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+            <span>{error}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadOverview()}
+            className="self-start rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-medium text-rose-800 hover:bg-rose-50 sm:self-auto"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {loading && !data ? (
         <OverviewLoadingSkeleton />
-      ) : (
+      ) : data ? (
         <>
           {/* KPI Cards */}
           <section aria-label="Key performance indicators">
@@ -119,10 +148,13 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
                   </span>
                 </div>
                 <div className="mt-3 text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
-                  {metrics.totalInvoices}
+                  {data.metrics.totalInvoices}
                 </div>
                 <p className="mt-1.5 text-xs text-slate-500">
-                  Sample register &middot; Dec 2026 period
+                  Persisted in PostgreSQL
+                  {data.metrics.demoCount > 0
+                    ? ` · ${data.metrics.demoCount} seeded demo`
+                    : ""}
                 </p>
               </article>
 
@@ -137,10 +169,11 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
                   </span>
                 </div>
                 <div className="mt-3 text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
-                  {formatCurrency(metrics.totalValue)}
+                  {formatCurrency(data.metrics.totalValue)}
                 </div>
                 <p className="mt-1.5 text-xs text-slate-500 tabular-nums">
-                  Avg. {formatCurrency(metrics.averageValue, true)} per sample invoice
+                  Avg. {formatCurrency(data.metrics.averageValue, true)} per
+                  invoice
                 </p>
               </article>
 
@@ -155,10 +188,11 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
                   </span>
                 </div>
                 <div className="mt-3 text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
-                  {metrics.pendingApprovalCount}
+                  {data.metrics.pendingApprovalCount}
                 </div>
                 <p className="mt-1.5 text-xs text-slate-500 tabular-nums">
-                  {formatCurrency(metrics.pendingApprovalValue)} awaiting sign-off
+                  {formatCurrency(data.metrics.pendingApprovalValue)} awaiting
+                  sign-off
                 </p>
               </article>
 
@@ -174,14 +208,14 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
                 </div>
                 <div className="mt-3 flex items-baseline gap-2">
                   <span className="text-2xl font-bold tracking-tight text-rose-700 tabular-nums">
-                    {metrics.highRiskCount}
+                    {data.metrics.highRiskCount}
                   </span>
                   <span className="text-xs font-medium text-rose-600 tabular-nums">
-                    ({metrics.highRiskShare}% of sample)
+                    ({data.metrics.highRiskShare}% of total)
                   </span>
                 </div>
                 <p className="mt-1.5 text-xs text-slate-500 tabular-nums">
-                  {formatCurrency(metrics.highRiskValue)} flagged exposure
+                  {formatCurrency(data.metrics.highRiskValue)} flagged exposure
                 </p>
               </article>
             </div>
@@ -203,7 +237,7 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
                     Recent Invoices
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Sample invoice activity across departments
+                    Latest persisted invoices evaluated by deterministic rules
                   </p>
                 </div>
                 <button
@@ -270,11 +304,20 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
                 </div>
               </div>
 
-              {recentInvoices.length === 0 ? (
+              {data.recentInvoices.length === 0 ? (
                 <div className="p-5">
                   <EmptyState
-                    title="No matching sample invoices"
-                    description="No invoices in the demo dataset match your current search or risk level filter."
+                    title="No invoices persisted yet"
+                    description="Submit your first invoice to evaluate deterministic risk rules and persist it to PostgreSQL."
+                    actionLabel="Submit Invoice"
+                    onAction={() => onNavigate("submit-invoice")}
+                  />
+                </div>
+              ) : filteredRecentInvoices.length === 0 ? (
+                <div className="p-5">
+                  <EmptyState
+                    title="No matching recent invoices"
+                    description="No recent invoices match your current search or risk level filter."
                     actionLabel="Clear filters"
                     onAction={resetFilters}
                   />
@@ -299,21 +342,28 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 bg-white">
-                      {recentInvoices.map((invoice) => (
+                      {filteredRecentInvoices.map((invoice) => (
                         <tr
                           key={invoice.id}
                           className="transition hover:bg-slate-50/80"
                         >
                           <td className="py-3.5 pr-3 pl-5 whitespace-nowrap">
-                            <div className="font-mono-code text-xs font-semibold text-slate-900">
-                              {invoice.invoiceNumber}
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-mono-code text-xs font-semibold text-slate-900">
+                                {invoice.invoiceNumber}
+                              </span>
+                              {invoice.isDemo && (
+                                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
+                                  Demo
+                                </span>
+                              )}
                             </div>
                             <div className="font-mono-code mt-0.5 text-[11px] text-slate-500">
-                              {invoice.poNumber}
+                              {invoice.poNumber ?? "No PO"}
                             </div>
                           </td>
-                          <td className="px-3 py-3.5">
-                            <div className="max-w-[180px] truncate font-medium text-slate-900">
+                          <td className="px-2.5 py-3.5">
+                            <div className="max-w-[140px] truncate font-medium text-slate-900">
                               {invoice.vendorName}
                             </div>
                             <div className="text-xs text-slate-500">
@@ -330,7 +380,10 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
                           </td>
                           <td className="py-3.5 pr-5 pl-3 whitespace-nowrap">
                             <div className="flex flex-col items-start gap-1.5">
-                              <RiskBadge level={invoice.riskLevel} />
+                              <RiskBadge
+                                level={invoice.riskLevel}
+                                score={invoice.riskScore}
+                              />
                               <ApprovalStatusBadge status={invoice.status} />
                             </div>
                           </td>
@@ -356,12 +409,12 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
                     Risk Distribution Summary
                   </h3>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    Illustrative risk tiers across {metrics.totalInvoices} sample
-                    invoices
+                    Deterministic tiers across {data.metrics.totalInvoices}{" "}
+                    persisted invoices
                   </p>
                 </div>
-                <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
-                  Demo
+                <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                  Live
                 </span>
               </div>
 
@@ -370,11 +423,11 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
                 <div
                   className="flex h-3 w-full overflow-hidden rounded-full bg-slate-100"
                   role="img"
-                  aria-label={riskDistribution
+                  aria-label={data.riskDistribution
                     .map((b) => `${b.label}: ${b.percentage}%`)
                     .join(", ")}
                 >
-                  {riskDistribution.map((bucket) => {
+                  {data.riskDistribution.map((bucket) => {
                     const barColor =
                       bucket.level === "low"
                         ? "bg-emerald-500"
@@ -395,7 +448,7 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
 
               {/* Breakdown List */}
               <div className="mt-5 flex-1 space-y-3.5">
-                {riskDistribution.map((bucket) => {
+                {data.riskDistribution.map((bucket) => {
                   const dotColor =
                     bucket.level === "low"
                       ? "bg-emerald-500"
@@ -451,13 +504,13 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
               </div>
 
               <p className="mt-4 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
-                Scores shown are static sample figures. Live AI risk evaluation
-                will be introduced in a future stage.
+                Scores are computed by deterministic server-side rules
+                (duplicates, PO variance, vendor status, amount, and due dates).
               </p>
             </section>
           </div>
         </>
-      )}
+      ) : null}
     </div>
   );
 }

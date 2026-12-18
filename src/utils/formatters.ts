@@ -1,7 +1,9 @@
 import type {
+  ApprovalRecommendation,
   ApprovalStatus,
   InvoiceFormErrors,
   InvoiceFormValues,
+  PoMatchStatus,
   RiskLevel,
   VendorStatus,
 } from "@/types/invoice";
@@ -56,12 +58,26 @@ export const APPROVAL_STATUS_LABELS: Record<ApprovalStatus, string> = {
   rejected: "Rejected",
 };
 
+export const RECOMMENDATION_LABELS: Record<ApprovalRecommendation, string> = {
+  recommend_standard_approval: "Recommend Standard Approval",
+  recommend_manager_review: "Recommend Manager Review",
+  recommend_escalate_hold: "Recommend Escalation & Hold",
+};
+
+export const PO_MATCH_LABELS: Record<PoMatchStatus, string> = {
+  matched: "PO Matched",
+  amount_mismatch: "PO Amount Mismatch",
+  vendor_mismatch: "PO Vendor Mismatch",
+  not_found: "PO Not Found",
+  not_provided: "No PO Provided",
+};
+
 export function validateInvoiceForm(values: InvoiceFormValues): InvoiceFormErrors {
   const errors: InvoiceFormErrors = {};
 
   const trimmedInvoiceNum = values.invoiceNumber.trim();
   if (!trimmedInvoiceNum) {
-    errors.invoiceNumber = "Invoice number is required (e.g., INV-2026-0412).";
+    errors.invoiceNumber = "Invoice number is required (e.g., INV-2026-0435).";
   } else if (trimmedInvoiceNum.length < 3) {
     errors.invoiceNumber = "Invoice number must be at least 3 characters.";
   }
@@ -84,10 +100,8 @@ export function validateInvoiceForm(values: InvoiceFormValues): InvoiceFormError
   }
 
   const trimmedPo = values.poNumber.trim();
-  if (!trimmedPo) {
-    errors.poNumber = "PO number is required (e.g., PO-88421).";
-  } else if (trimmedPo.length < 3) {
-    errors.poNumber = "PO number must be at least 3 characters.";
+  if (trimmedPo.length > 64) {
+    errors.poNumber = "PO number must be 64 characters or fewer.";
   }
 
   if (!values.invoiceDate) {

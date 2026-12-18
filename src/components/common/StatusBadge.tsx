@@ -4,14 +4,23 @@ import {
   Clock,
   Eye,
   Flag,
+  Scale,
   ShieldAlert,
   ShieldCheck,
   ShieldQuestion,
   XCircle,
 } from "lucide-react";
-import type { ApprovalStatus, RiskLevel, VendorStatus } from "@/types/invoice";
+import type {
+  ApprovalRecommendation,
+  ApprovalStatus,
+  PoMatchStatus,
+  RiskLevel,
+  VendorStatus,
+} from "@/types/invoice";
 import {
   APPROVAL_STATUS_LABELS,
+  PO_MATCH_LABELS,
+  RECOMMENDATION_LABELS,
   RISK_LEVEL_LABELS,
   VENDOR_STATUS_LABELS,
 } from "@/utils/formatters";
@@ -95,6 +104,46 @@ export function VendorStatusBadge({ status }: { status: VendorStatus }) {
         <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
       )}
       <span>{VENDOR_STATUS_LABELS[status]}</span>
+    </span>
+  );
+}
+
+export function RecommendationBadge({
+  recommendation,
+}: {
+  recommendation: ApprovalRecommendation;
+}) {
+  const styles: Record<ApprovalRecommendation, string> = {
+    recommend_standard_approval:
+      "border-emerald-200 bg-emerald-50 text-emerald-800",
+    recommend_manager_review: "border-amber-200 bg-amber-50 text-amber-800",
+    recommend_escalate_hold: "border-rose-200 bg-rose-50 text-rose-800",
+  };
+
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${styles[recommendation]}`}
+    >
+      <Scale className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span>{RECOMMENDATION_LABELS[recommendation]}</span>
+    </span>
+  );
+}
+
+export function PoMatchBadge({ status }: { status: PoMatchStatus }) {
+  const styles: Record<PoMatchStatus, string> = {
+    matched: "border-emerald-200 bg-emerald-50 text-emerald-800",
+    amount_mismatch: "border-rose-200 bg-rose-50 text-rose-800",
+    vendor_mismatch: "border-rose-200 bg-rose-50 text-rose-800",
+    not_found: "border-amber-200 bg-amber-50 text-amber-800",
+    not_provided: "border-slate-200 bg-slate-100 text-slate-700",
+  };
+
+  return (
+    <span
+      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium whitespace-nowrap ${styles[status]}`}
+    >
+      {PO_MATCH_LABELS[status]}
     </span>
   );
 }
