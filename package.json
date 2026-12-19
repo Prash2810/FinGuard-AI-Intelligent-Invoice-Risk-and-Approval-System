@@ -1,36 +1,19 @@
 {
-  "name": "finguard-ai",
-  "private": true,
-  "version": "0.1.0",
-  "type": "module",
+  "name": "workspace",
+  "version": "0.0.0",
+  "license": "MIT",
   "scripts": {
-    "dev": "tsx server/index.ts",
-    "build": "tsc -b && vite build",
-    "start": "NODE_ENV=production tsx server/index.ts",
-    "preview": "vite preview --host 0.0.0.0 --port 5000",
-    "db:schema": "tsx server/db/applySchema.ts",
-    "db:seed": "tsx server/db/seed.ts",
-    "test": "tsx --test server/__tests__/*.test.ts"
+    "preinstall": "sh -c 'rm -f package-lock.json yarn.lock; case \"$npm_config_user_agent\" in pnpm/*) ;; *) echo \"Use pnpm instead\" >&2; exit 1 ;; esac'",
+    "build": "pnpm run typecheck && pnpm -r --if-present run build",
+    "typecheck:libs": "tsc --build",
+    "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --filter \"./scripts\" --if-present run typecheck"
   },
+  "private": true,
   "dependencies": {
-    "@google/genai": "^3.12.0",
-    "@types/express": "^5.0.6",
-    "@types/pg": "^8.23.1",
-    "express": "^5.3.0",
-    "lucide-react": "^0.511.0",
-    "pg": "^8.23.1",
-    "react": "^19.1.0",
-    "react-dom": "^19.1.0",
-    "tsx": "^4.23.16",
-    "zod": "^4.6.7"
+    "@replit/connectors-sdk": "^0.7.0"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "^4.1.7",
-    "@types/react": "^19.1.5",
-    "@types/react-dom": "^19.1.5",
-    "@vitejs/plugin-react": "^4.5.0",
-    "tailwindcss": "^4.1.7",
-    "typescript": "~5.8.3",
-    "vite": "^6.3.5"
+    "prettier": "^3.10.1",
+    "typescript": "~5.9.3"
   }
 }

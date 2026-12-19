@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "FinGuard AI"
+description = "AI-powered invoice risk analysis and accounts payable monitoring dashboard for finance teams. Evaluates invoices against purchase orders and deterministic risk rules, tracks high-risk anomalies, and generates on-demand AI explanations."
+version = "1.0.0"
+id = "artifacts/finguard-ai"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 18966
+
+[services.development]
+run = "pnpm --filter @workspace/finguard-ai run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/finguard-ai", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/finguard-ai/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "18966"
+BASE_PATH = "/"
