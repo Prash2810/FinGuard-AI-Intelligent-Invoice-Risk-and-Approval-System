@@ -1,0 +1,295 @@
+import { GoogleGenAI } from "@google/genai";
+import { z } from "zod";
+
+/**
+ * Verified accessible on the configured Google AI Studio free-tier key
+ * (15 RPM, 250K TPM, 500 RPD). Override via GEMINI_MODEL env var if desired.
+ */
+export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+export const DEFAULT_AI_TIMEOUT_MS = 15_000;
+
+export type AiErrorCode =
+  | "AI_NOT_CONFIGURED"
+  | "AI_RATE_LIMITED"
+  | "AI_TIMEOUT"
+  | "AI_INVALID_RESPONSE"
+  | "AI_UPSTREAM_ERROR";
+
+export class AiExplainerError extends Error {
+  code: AiErrorCode;
+  httpStatus: number;
+
+  constructor(code: AiErrorCode, httpStatus: number, message: string) {
+    super(message);
+    this.name = "AiExplainerError";
+    this.code = code;
+    this.httpStatus = httpStatus;
+  }
+}
+
+export interface ExplainableInvoice {
+  id: number;
+  invoiceNumber: string;
+  vendorName: string;
+  amount: number;
+  poNumber: string | null;
+  invoiceDate: string;
+  dueDate: string;
+  vendorStatus: string;
+  department: string;
+  riskScore: number;
+  riskLevel: string;
+  riskReasons: string[];
+  recommendation: string;
+  status: string;
+  poMatchStatus: string;
+  isDuplicate: boolean;
+}
+
+export interface MatchedPoContext {
+  poNumber: string;
+  vendorName: string;
+  authorizedAmount: number;
+  department: string;
+  status?: string;
+}
+
+export interface AiExplanationOutput {
+  summary: string;
+  suggestions: string[];
+  model: string;
+}
+
+const aiResponseSchema = z.object({
+  summary: z
+    .string()
+    .trim()
+    .min(10, "AI summary was unexpectedly short.")
+    .max(1500, "AI summary exceeded maximum length."),
+  suggestions: z
+    .array(z.string().trim().min(5).max(400))
+    .min(2, "AI must provide at least 2 investigation suggestions.")
+    .max(4, "AI must provide at most 4 investigation suggestions."),
+});
+
+export function resolveGeminiModel(envModel = process.env.GEMINI_MODEL): string {
+  const trimmed = envModel?.trim();
+  return trimmed && trimmed.length > 0 ? trimmed : DEFAULT_GEMINI_MODEL;
+}
+
+export function buildExplanationPrompt(
+  invoice: ExplainableInvoice,
+  purchaseOrder: MatchedPoContext | null
+): { systemInstruction: string; userPrompt: string } {
+  const systemInstruction = [
+    "You are an advisory financial risk analyst assistant for FinGuard AI.",
+    "STRICT AUTHORITY RULE: The deterministic riskScore, riskLevel, riskReasons, status, and recommendation provided in the input are FINAL and AUTHORITATIVE.",
+    "You MUST NOT change, override, recalculate, question, or contradict the deterministic riskScore, riskLevel, riskReasons, or recommendation.",
+    "Your output is strictly advisory: write a concise plain-English explanation of why the deterministic rules produced this outcome, plus 2 to 4 practical, specific investigation suggestions for the finance reviewer.",
+    'Return ONLY valid JSON matching this exact shape: {"summary": string, "suggestions": string[]}.',
+    "Do not include markdown formatting or extra keys.",
+  ].join(" ");
+
+  const contextPayload = {
+    invoice: {
+      invoiceNumber: invoice.invoiceNumber,
+      vendorName: invoice.vendorName,
+      amountUsd: invoice.amount,
+      poNumber: invoice.poNumber,
+      invoiceDate: invoice.invoiceDate,
+      dueDate: invoice.dueDate,
+      vendorStatus: invoice.vendorStatus,
+      department: invoice.department,
+    },
+    matchedPurchaseOrder: purchaseOrder
+      ? {
+          poNumber: purchaseOrder.poNumber,
+          vendorName: purchaseOrder.vendorName,
+          authorizedAmountUsd: purchaseOrder.authorizedAmount,
+          department: purchaseOrder.department,
+        }
+      : null,
+    authoritativeDeterministicEvaluation: {
+      riskScore: invoice.riskScore,
+      riskLevel: invoice.riskLevel,
+      recommendation: invoice.recommendation,
+      status: invoice.status,
+      poMatchStatus: invoice.poMatchStatus,
+      isDuplicate: invoice.isDuplicate,
+      riskReasons: invoice.riskReasons,
+    },
+  };
+
+  const userPrompt = `Explain this already-evaluated invoice and suggest 2 to 4 concrete verification steps for the reviewer.\n\n${JSON.stringify(contextPayload, null, 2)}`;
+
+  return { systemInstruction, userPrompt };
+}
+
+export function parseExplanationJson(rawText: string | undefined): {
+  summary: string;
+  suggestions: string[];
+} {
+  if (!rawText || !rawText.trim()) {
+    throw new AiExplainerError(
+      "AI_INVALID_RESPONSE",
+      502,
+      "The AI service returned an empty response. Deterministic risk results remain unchanged."
+    );
+  }
+
+  let cleaned = rawText.trim();
+  // Strip optional markdown JSON fences if the model included them
+  const fenceMatch = cleaned.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  if (fenceMatch) {
+    cleaned = fenceMatch[1].trim();
+  }
+
+  let parsedJson: unknown;
+  try {
+    parsedJson = JSON.parse(cleaned);
+  } catch {
+    throw new AiExplainerError(
+      "AI_INVALID_RESPONSE",
+      502,
+      "The AI service returned malformed JSON. Deterministic risk results remain unchanged."
+    );
+  }
+
+  const validated = aiResponseSchema.safeParse(parsedJson);
+  if (!validated.success) {
+    throw new AiExplainerError(
+      "AI_INVALID_RESPONSE",
+      502,
+      "The AI service returned an unexpected response structure. Deterministic risk results remain unchanged."
+    );
+  }
+
+  return validated.data;
+}
+
+function classifyUpstreamError(error: unknown): AiExplainerError {
+  if (error instanceof AiExplainerError) {
+    return error;
+  }
+
+  const errObj = error as { status?: number; code?: number | string; message?: string };
+  const status = typeof errObj?.status === "number" ? errObj.status : undefined;
+  const message = typeof errObj?.message === "string" ? errObj.message : "";
+
+  if (
+    status === 429 ||
+    /\b429\b|RESOURCE_EXHAUSTED|rate.?limit|quota/i.test(message)
+  ) {
+    return new AiExplainerError(
+      "AI_RATE_LIMITED",
+      429,
+      "Gemini free-tier rate limit reached. Please wait a minute and try again; deterministic risk results are unaffected."
+    );
+  }
+
+  if (
+    errObj?.code === "ABORT_ERR" ||
+    /timeout|timed out|aborted/i.test(message)
+  ) {
+    return new AiExplainerError(
+      "AI_TIMEOUT",
+      504,
+      "The AI explanation request timed out. Please try again; deterministic risk results are unaffected."
+    );
+  }
+
+  return new AiExplainerError(
+    "AI_UPSTREAM_ERROR",
+    502,
+    "Unable to generate an AI explanation right now. Deterministic risk results remain authoritative and unaffected."
+  );
+}
+
+export interface GenerateExplanationOptions {
+  apiKey?: string;
+  model?: string;
+  timeoutMs?: number;
+  /** Optional injection hook for quota-free unit tests. */
+  callModel?: (params: {
+    model: string;
+    systemInstruction: string;
+    userPrompt: string;
+  }) => Promise<string | undefined>;
+}
+
+export async function generateInvoiceExplanation(
+  invoice: ExplainableInvoice,
+  purchaseOrder: MatchedPoContext | null,
+  options: GenerateExplanationOptions = {}
+): Promise<AiExplanationOutput> {
+  const model = options.model ?? resolveGeminiModel();
+  const timeoutMs = options.timeoutMs ?? DEFAULT_AI_TIMEOUT_MS;
+  const { systemInstruction, userPrompt } = buildExplanationPrompt(
+    invoice,
+    purchaseOrder
+  );
+
+  let rawText: string | undefined;
+
+  if (options.callModel) {
+    rawText = await runWithTimeout(
+      options.callModel({ model, systemInstruction, userPrompt }),
+      timeoutMs
+    ).catch((err) => {
+      throw classifyUpstreamError(err);
+    });
+  } else {
+    const apiKey = options.apiKey ?? process.env.GEMINI_API_KEY;
+    if (!apiKey || !apiKey.trim()) {
+      throw new AiExplainerError(
+        "AI_NOT_CONFIGURED",
+        503,
+        "AI explanations are not configured on the server (GEMINI_API_KEY is missing). Deterministic risk evaluation is still active."
+      );
+    }
+
+    const ai = new GoogleGenAI({ apiKey: apiKey.trim() });
+    rawText = await runWithTimeout(
+      ai.models
+        .generateContent({
+          model,
+          contents: userPrompt,
+          config: {
+            systemInstruction,
+            responseMimeType: "application/json",
+            temperature: 0.2,
+          },
+        })
+        .then((res) => res.text),
+      timeoutMs
+    ).catch((err) => {
+      throw classifyUpstreamError(err);
+    });
+  }
+
+  const parsed = parseExplanationJson(rawText);
+  return {
+    summary: parsed.summary,
+    suggestions: parsed.suggestions,
+    model,
+  };
+}
+
+function runWithTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(
+        new AiExplainerError(
+          "AI_TIMEOUT",
+          504,
+          "The AI explanation request timed out. Please try again; deterministic risk results are unaffected."
+        )
+      );
+    }, timeoutMs);
+  });
+
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}

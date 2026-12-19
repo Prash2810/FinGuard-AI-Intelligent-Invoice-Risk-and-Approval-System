@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertCircle, ArrowUpDown, RefreshCw, Search, X } from "lucide-react";
 import { fetchInvoiceDetail, fetchInvoices } from "@/api/invoices";
+import { AiExplanationPanel } from "@/components/common/AiExplanationPanel";
 import { EmptyState } from "@/components/common/EmptyState";
 import { TableLoadingSkeleton } from "@/components/common/LoadingSkeleton";
 import {
@@ -436,9 +437,22 @@ export function InvoiceRegisterPage() {
             )}
           </div>
 
-          <p className="mt-3 text-xs text-slate-500">
-            Stage 2 note: Recommendations are advisory only. Approval/rejection
-            actions and role-based audit trails will be added in a later stage.
+          <AiExplanationPanel
+            invoice={selectedDetail.invoice}
+            onInvoiceUpdated={(updated) => {
+              setSelectedDetail((prev) =>
+                prev ? { ...prev, invoice: updated } : prev
+              );
+              setInvoices((prev) =>
+                prev.map((item) => (item.id === updated.id ? updated : item))
+              );
+            }}
+          />
+
+          <p className="mt-4 text-xs text-slate-500">
+            Stage 3 note: Deterministic scores and recommendations remain
+            authoritative. Approval/rejection actions and role-based audit
+            trails will be added in a later stage.
           </p>
         </section>
       )}

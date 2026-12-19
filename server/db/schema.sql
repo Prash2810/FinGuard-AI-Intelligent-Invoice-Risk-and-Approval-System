@@ -1,4 +1,4 @@
--- FinGuard AI (Stage 2) PostgreSQL Schema
+-- FinGuard AI (Stage 2 & Stage 3) PostgreSQL Schema
 -- Safe to run repeatedly (IF NOT EXISTS). Never run automatically at app startup.
 -- Ownership intentionally remains on the default database role (neondb_owner).
 
@@ -30,8 +30,18 @@ CREATE TABLE IF NOT EXISTS invoices (
   po_match_status VARCHAR(32) NOT NULL DEFAULT 'not_provided' CHECK (po_match_status IN ('matched', 'amount_mismatch', 'vendor_mismatch', 'not_found', 'not_provided')),
   is_duplicate BOOLEAN NOT NULL DEFAULT FALSE,
   is_demo BOOLEAN NOT NULL DEFAULT FALSE,
+  ai_summary TEXT,
+  ai_suggestions JSONB,
+  ai_model VARCHAR(100),
+  ai_generated_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Non-destructive Stage 3 column additions for existing databases
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS ai_summary TEXT;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS ai_suggestions JSONB;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS ai_model VARCHAR(100);
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS ai_generated_at TIMESTAMPTZ;
 
 CREATE INDEX IF NOT EXISTS idx_invoices_lower_number ON invoices (LOWER(invoice_number));
 CREATE INDEX IF NOT EXISTS idx_invoices_created_at ON invoices (created_at DESC);

@@ -14,6 +14,7 @@ import {
   fetchPurchaseOrders,
   submitInvoice,
 } from "@/api/invoices";
+import { AiExplanationPanel } from "@/components/common/AiExplanationPanel";
 import {
   ApprovalStatusBadge,
   PoMatchBadge,
@@ -278,6 +279,16 @@ export function SubmitInvoicePage({ onNavigate }: SubmitInvoicePageProps) {
                   ))}
                 </ul>
               </div>
+
+              {/* On-Demand Advisory AI Explanation Panel */}
+              <AiExplanationPanel
+                invoice={savedResult.invoice}
+                onInvoiceUpdated={(updated) =>
+                  setSavedResult((prev) =>
+                    prev ? { ...prev, invoice: updated } : prev
+                  )
+                }
+              />
 
               {/* Submitted Record Details */}
               <dl className="mt-5 grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-2">

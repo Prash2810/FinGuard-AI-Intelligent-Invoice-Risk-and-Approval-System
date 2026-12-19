@@ -49,7 +49,24 @@ export interface Invoice {
   poMatchStatus: PoMatchStatus;
   isDuplicate: boolean;
   isDemo: boolean;
+  aiSummary: string | null;
+  aiSuggestions: string[] | null;
+  aiModel: string | null;
+  aiGeneratedAt: string | null;
   createdAt: string;
+}
+
+export interface AiExplanation {
+  summary: string;
+  suggestions: string[];
+  model: string;
+  generatedAt: string;
+}
+
+export interface AiExplanationResponse {
+  explanation: AiExplanation;
+  cached: boolean;
+  invoice: Invoice;
 }
 
 export interface PurchaseOrder {

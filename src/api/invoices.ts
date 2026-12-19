@@ -1,4 +1,5 @@
 import type {
+  AiExplanationResponse,
   ApprovalStatus,
   Invoice,
   InvoiceFormErrors,
@@ -10,17 +11,20 @@ import type {
 
 export class ApiRequestError extends Error {
   status: number;
+  code?: string;
   fieldErrors?: InvoiceFormErrors;
 
   constructor(
     message: string,
     status: number,
-    fieldErrors?: InvoiceFormErrors
+    fieldErrors?: InvoiceFormErrors,
+    code?: string
   ) {
     super(message);
     this.name = "ApiRequestError";
     this.status = status;
     this.fieldErrors = fieldErrors;
+    this.code = code;
   }
 }
 
@@ -30,7 +34,8 @@ async function parseJsonResponse<T>(response: Response): Promise<T> {
     throw new ApiRequestError(
       data.error || `Request failed with status ${response.status}`,
       response.status,
-      data.fieldErrors
+      data.fieldErrors,
+      typeof data.code === "string" ? data.code : undefined
     );
   }
   return data as T;
@@ -105,4 +110,16 @@ export async function submitInvoice(
     invoice: Invoice;
     purchaseOrder: PurchaseOrder | null;
   }>(response);
+}
+
+export async function requestInvoiceExplanation(
+  id: number,
+  options: { regenerate?: boolean } = {}
+): Promise<AiExplanationResponse> {
+  const response = await fetch(`/api/invoices/${id}/explain`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ regenerate: Boolean(options.regenerate) }),
+  });
+  return parseJsonResponse<AiExplanationResponse>(response);
 }
