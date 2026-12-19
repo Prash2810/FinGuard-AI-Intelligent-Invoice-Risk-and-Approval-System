@@ -128,7 +128,7 @@ export function AppShell({ activeRoute, onNavigate, children }: AppShellProps) {
           <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-slate-200">
-                Stage 2 Build
+                Stage 3 Build
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
                 DB + Rules
