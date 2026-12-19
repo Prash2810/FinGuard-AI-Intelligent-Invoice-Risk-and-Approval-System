@@ -10,7 +10,9 @@ export const DEFAULT_AI_TIMEOUT_MS = 15_000;
 
 export type AiErrorCode =
   | "AI_NOT_CONFIGURED"
+  | "AI_AUTH_ERROR"
   | "AI_RATE_LIMITED"
+  | "AI_TEMPORARILY_UNAVAILABLE"
   | "AI_TIMEOUT"
   | "AI_INVALID_RESPONSE"
   | "AI_UPSTREAM_ERROR";
@@ -170,42 +172,153 @@ export function parseExplanationJson(rawText: string | undefined): {
   return validated.data;
 }
 
+const SAFE_PROVIDER_CODES = [
+  "API_KEY_INVALID",
+  "UNAUTHENTICATED",
+  "PERMISSION_DENIED",
+  "RESOURCE_EXHAUSTED",
+  "UNAVAILABLE",
+  "DEADLINE_EXCEEDED",
+  "INVALID_ARGUMENT",
+  "NOT_FOUND",
+  "INTERNAL",
+  "ABORT_ERR",
+  "ECONNRESET",
+  "ECONNREFUSED",
+  "ETIMEDOUT",
+  "ENOTFOUND",
+] as const;
+
+export interface SafeUpstreamMetadata {
+  upstreamStatus: number | "unknown";
+  providerCode: string;
+  errorName: string;
+}
+
+export function extractSafeUpstreamMetadata(error: unknown): SafeUpstreamMetadata {
+  const errObj = error as {
+    status?: unknown;
+    code?: unknown;
+    name?: unknown;
+    message?: unknown;
+    cause?: { code?: unknown; name?: unknown };
+  };
+
+  const upstreamStatus =
+    typeof errObj?.status === "number" && Number.isInteger(errObj.status)
+      ? errObj.status
+      : "unknown";
+
+  const rawName =
+    typeof errObj?.name === "string" && /^[A-Za-z0-9_.-]{1,40}$/.test(errObj.name)
+      ? errObj.name
+      : "Error";
+
+  const rawCodeCandidate =
+    typeof errObj?.code === "string" || typeof errObj?.code === "number"
+      ? String(errObj.code)
+      : typeof errObj?.cause?.code === "string"
+        ? errObj.cause.code
+        : "";
+
+  const messageText = typeof errObj?.message === "string" ? errObj.message : "";
+
+  let providerCode = "unknown";
+  if (/^[A-Z0-9_]{2,40}$/.test(rawCodeCandidate)) {
+    providerCode = rawCodeCandidate;
+  } else {
+    for (const known of SAFE_PROVIDER_CODES) {
+      if (messageText.includes(known)) {
+        providerCode = known;
+        break;
+      }
+    }
+  }
+
+  return {
+    upstreamStatus,
+    providerCode,
+    errorName: rawName,
+  };
+}
+
 function classifyUpstreamError(error: unknown): AiExplainerError {
   if (error instanceof AiExplainerError) {
     return error;
   }
 
-  const errObj = error as { status?: number; code?: number | string; message?: string };
+  const errObj = error as {
+    status?: number;
+    code?: number | string;
+    message?: string;
+    cause?: { code?: string };
+  };
   const status = typeof errObj?.status === "number" ? errObj.status : undefined;
   const message = typeof errObj?.message === "string" ? errObj.message : "";
+  const meta = extractSafeUpstreamMetadata(error);
+
+  let classified: AiExplainerError;
 
   if (
     status === 429 ||
     /\b429\b|RESOURCE_EXHAUSTED|rate.?limit|quota/i.test(message)
   ) {
-    return new AiExplainerError(
+    classified = new AiExplainerError(
       "AI_RATE_LIMITED",
       429,
       "Gemini free-tier rate limit reached. Please wait a minute and try again; deterministic risk results are unaffected."
     );
-  }
-
-  if (
+  } else if (
     errObj?.code === "ABORT_ERR" ||
-    /timeout|timed out|aborted/i.test(message)
+    errObj?.cause?.code === "ETIMEDOUT" ||
+    /timeout|timed out|aborted|DEADLINE_EXCEEDED/i.test(message)
   ) {
-    return new AiExplainerError(
+    classified = new AiExplainerError(
       "AI_TIMEOUT",
       504,
       "The AI explanation request timed out. Please try again; deterministic risk results are unaffected."
     );
+  } else if (
+    status === 503 ||
+    /\b503\b|UNAVAILABLE|overloaded|high demand|temporarily unavailable/i.test(
+      message
+    )
+  ) {
+    classified = new AiExplainerError(
+      "AI_TEMPORARILY_UNAVAILABLE",
+      503,
+      "Google Gemini is temporarily busy or unavailable. Please try again in a moment; deterministic risk results remain authoritative and unaffected."
+    );
+  } else if (
+    status === 401 ||
+    status === 403 ||
+    (status === 400 &&
+      /API_KEY_INVALID|API key|PERMISSION_DENIED|UNAUTHENTICATED|unauthorized|forbidden|invalid.*key/i.test(
+        message
+      )) ||
+    /API_KEY_INVALID|API key not valid|PERMISSION_DENIED|UNAUTHENTICATED/i.test(
+      message
+    )
+  ) {
+    classified = new AiExplainerError(
+      "AI_AUTH_ERROR",
+      502,
+      "AI service authentication or configuration error on the server. Deterministic risk results remain authoritative and unaffected."
+    );
+  } else {
+    classified = new AiExplainerError(
+      "AI_UPSTREAM_ERROR",
+      502,
+      "Unable to generate an AI explanation right now. Deterministic risk results remain authoritative and unaffected."
+    );
   }
 
-  return new AiExplainerError(
-    "AI_UPSTREAM_ERROR",
-    502,
-    "Unable to generate an AI explanation right now. Deterministic risk results remain authoritative and unaffected."
+  // Log only safe metadata — never API keys, headers, prompts, or raw provider bodies
+  console.warn(
+    `[FinGuard AI] Upstream Gemini error classified as ${classified.code} (httpStatus=${classified.httpStatus}, upstreamStatus=${meta.upstreamStatus}, providerCode=${meta.providerCode}, errorName=${meta.errorName})`
   );
+
+  return classified;
 }
 
 export interface GenerateExplanationOptions {

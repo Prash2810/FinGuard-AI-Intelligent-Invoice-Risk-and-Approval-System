@@ -52,6 +52,9 @@ async function startServer() {
       server: {
         middlewareMode: true,
         allowedHosts: true,
+        watch: {
+          ignored: ["**/.cache/**"],
+        },
       },
       appType: "spa",
     });

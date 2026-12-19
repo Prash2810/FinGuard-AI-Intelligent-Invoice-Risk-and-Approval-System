@@ -4,6 +4,7 @@ import {
   AiExplainerError,
   DEFAULT_GEMINI_MODEL,
   buildExplanationPrompt,
+  extractSafeUpstreamMetadata,
   generateInvoiceExplanation,
   parseExplanationJson,
   resolveGeminiModel,
@@ -169,6 +170,84 @@ describe("aiExplainer — error handling & mocked execution", () => {
         err instanceof AiExplainerError &&
         err.code === "AI_RATE_LIMITED" &&
         err.httpStatus === 429
+    );
+  });
+
+  it("maps 503 / UNAVAILABLE / overloaded errors to AI_TEMPORARILY_UNAVAILABLE (503)", async () => {
+    await assert.rejects(
+      () =>
+        generateInvoiceExplanation(SAMPLE_INVOICE, SAMPLE_PO, {
+          callModel: async () => {
+            const err = new Error(
+              "503 UNAVAILABLE: This model is currently experiencing high demand."
+            ) as Error & { status?: number };
+            err.name = "ApiError";
+            err.status = 503;
+            throw err;
+          },
+        }),
+      (err: unknown) =>
+        err instanceof AiExplainerError &&
+        err.code === "AI_TEMPORARILY_UNAVAILABLE" &&
+        err.httpStatus === 503 &&
+        /try again/i.test(err.message)
+    );
+  });
+
+  it("maps 400 API_KEY_INVALID, 401, and 403 errors to AI_AUTH_ERROR (502) without leaking secrets", async () => {
+    const fakeSecret = "FAKE_SECRET_KEY_SHOULD_NEVER_LEAK_9999";
+
+    for (const sample of [
+      { status: 400, msg: `API_KEY_INVALID for key ${fakeSecret}` },
+      { status: 401, msg: `UNAUTHENTICATED request using ${fakeSecret}` },
+      { status: 403, msg: `PERMISSION_DENIED for ${fakeSecret}` },
+    ]) {
+      await assert.rejects(
+        () =>
+          generateInvoiceExplanation(SAMPLE_INVOICE, SAMPLE_PO, {
+            callModel: async () => {
+              const err = new Error(sample.msg) as Error & { status?: number };
+              err.name = "ApiError";
+              err.status = sample.status;
+              throw err;
+            },
+          }),
+        (err: unknown) =>
+          err instanceof AiExplainerError &&
+          err.code === "AI_AUTH_ERROR" &&
+          err.httpStatus === 502 &&
+          !err.message.includes(fakeSecret)
+      );
+    }
+  });
+
+  it("maps network errors to AI_UPSTREAM_ERROR (502) without leaking secret text and extracts only safe metadata", async () => {
+    const fakeSecret = "SUPER_SECRET_TOKEN_XYZ_12345";
+    const networkErr = new TypeError(
+      `fetch failed while sending ${fakeSecret}`
+    ) as TypeError & { cause?: { code?: string } };
+    networkErr.cause = { code: "ECONNRESET" };
+
+    const meta = extractSafeUpstreamMetadata(networkErr);
+    assert.deepEqual(meta, {
+      upstreamStatus: "unknown",
+      providerCode: "ECONNRESET",
+      errorName: "TypeError",
+    });
+    assert.equal(JSON.stringify(meta).includes(fakeSecret), false);
+
+    await assert.rejects(
+      () =>
+        generateInvoiceExplanation(SAMPLE_INVOICE, SAMPLE_PO, {
+          callModel: async () => {
+            throw networkErr;
+          },
+        }),
+      (err: unknown) =>
+        err instanceof AiExplainerError &&
+        err.code === "AI_UPSTREAM_ERROR" &&
+        err.httpStatus === 502 &&
+        !err.message.includes(fakeSecret)
     );
   });
 
