@@ -238,7 +238,7 @@ const PROPOSED_ROUTING_MATRIX: ProposedRoutingRow[] = [
 export function AdminDashboardPage() {
   return (
     <div className="space-y-6">
-      <DemoBanner message="Stage 2 Read-Only Policy Reference — Active deterministic scoring rules below are currently enforced by the backend. Proposed approval routing and administrator role eligibility are reference policies only and are not enforced yet." />
+      <DemoBanner message="Stage 3 Read-Only Policy Reference — Active deterministic scoring rules below are currently enforced by the backend. Proposed approval routing and administrator role eligibility are reference policies only and are not enforced yet." />
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -247,7 +247,7 @@ export function AdminDashboardPage() {
           </h2>
           <p className="mt-0.5 text-sm text-slate-600">
             Read-only reference of active deterministic risk scoring rules and
-            proposed Stage 3+ governance policies.
+            future-stage governance policies.
           </p>
         </div>
         <span className="inline-flex items-center gap-1.5 self-start rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 shadow-2xs">
@@ -579,8 +579,8 @@ export function AdminDashboardPage() {
 
           <p className="mt-4 border-t border-slate-100 pt-3 text-[11px] leading-relaxed text-slate-500">
             Only Finance Manager (FM) and Finance Controller are eligible
-            administrator roles. Authentication and role-based access
-            enforcement are not active in Stage 2.
+            administrator roles. Authentication and role-based access controls
+            are not yet implemented and are planned for a future stage.
           </p>
         </section>
       </div>
