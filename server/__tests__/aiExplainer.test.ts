@@ -49,13 +49,23 @@ describe("aiExplainer — model resolution & prompt construction", () => {
     assert.equal(resolveGeminiModel("gemini-3.5-flash"), "gemini-3.5-flash");
   });
 
-  it("embeds authoritative deterministic rules and invoice context in prompt", () => {
+  it("embeds authoritative deterministic rules and neutral evidence-based tone instructions in prompt", () => {
     const { systemInstruction, userPrompt } = buildExplanationPrompt(
       SAMPLE_INVOICE,
       SAMPLE_PO
     );
     assert.match(systemInstruction, /FINAL and AUTHORITATIVE/i);
     assert.match(systemInstruction, /MUST NOT change, override, recalculate/i);
+    assert.match(systemInstruction, /neutral, objective, evidence-based/i);
+    assert.match(
+      systemInstruction,
+      /without asserting misconduct, fraud, violations, or wrongdoing/i
+    );
+    assert.match(
+      systemInstruction,
+      /Explain ONLY the supplied deterministic risk reasons/i
+    );
+    assert.match(systemInstruction, /never invent facts/i);
     assert.match(userPrompt, /INV-2026-0502/);
     assert.match(userPrompt, /"riskScore": 85/);
     assert.match(userPrompt, /recommend_escalate_hold/);
@@ -197,6 +207,38 @@ describe("aiExplainer — error handling & mocked execution", () => {
 
     assert.equal(result.model, "gemini-3.5-flash-lite");
     assert.equal(result.suggestions.length, 3);
+    assert.deepEqual(SAMPLE_INVOICE, snapshot);
+  });
+
+  it("strips extra AI fields so AI output cannot inject or alter deterministic decisions", async () => {
+    const snapshot = structuredClone(SAMPLE_INVOICE);
+    const result = await generateInvoiceExplanation(SAMPLE_INVOICE, SAMPLE_PO, {
+      model: "gemini-3.5-flash-lite",
+      callModel: async () =>
+        JSON.stringify({
+          summary:
+            "This invoice triggered multiple risk indicators including a PO variance, watchlist status, and accelerated payment window.",
+          suggestions: [
+            "Confirm the PO-88502 variance with the Engineering budget owner.",
+            "Verify watchlist review notes with compliance before payment.",
+          ],
+          // Attempted override fields that must be stripped by schema validation
+          riskScore: 10,
+          riskLevel: "low",
+          recommendation: "recommend_standard_approval",
+          status: "approved",
+        }),
+    });
+
+    assert.deepEqual(Object.keys(result).sort(), [
+      "model",
+      "suggestions",
+      "summary",
+    ]);
+    assert.equal("riskScore" in result, false);
+    assert.equal("riskLevel" in result, false);
+    assert.equal("recommendation" in result, false);
+    assert.equal("status" in result, false);
     assert.deepEqual(SAMPLE_INVOICE, snapshot);
   });
 });

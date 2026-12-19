@@ -10,16 +10,19 @@ import {
   RefreshCw,
   Search,
 } from "lucide-react";
-import { fetchOverview } from "@/api/invoices";
+import { fetchInvoiceDetail, fetchOverview } from "@/api/invoices";
 import { EmptyState } from "@/components/common/EmptyState";
+import { InvoiceDetailPanel } from "@/components/common/InvoiceDetailPanel";
 import { OverviewLoadingSkeleton } from "@/components/common/LoadingSkeleton";
 import {
   ApprovalStatusBadge,
   RiskBadge,
 } from "@/components/common/StatusBadge";
 import type {
+  Invoice,
   NavigationRoute,
   OverviewResponse,
+  PurchaseOrder,
   RiskLevel,
 } from "@/types/invoice";
 import { formatCurrency, formatDate } from "@/utils/formatters";
@@ -34,6 +37,24 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [riskFilter, setRiskFilter] = useState<RiskLevel | "all">("all");
+  const [selectedDetail, setSelectedDetail] = useState<{
+    invoice: Invoice;
+    purchaseOrder: PurchaseOrder | null;
+  } | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+
+  const handleSelectRow = async (invoice: Invoice) => {
+    setSelectedDetail({ invoice, purchaseOrder: null });
+    setDetailLoading(true);
+    try {
+      const detail = await fetchInvoiceDetail(invoice.id);
+      setSelectedDetail(detail);
+    } catch {
+      // Keep row data if detail lookup fails
+    } finally {
+      setDetailLoading(false);
+    }
+  };
 
   const loadOverview = useCallback(async () => {
     setLoading(true);
@@ -237,7 +258,9 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
                     Recent Invoices
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Latest persisted invoices evaluated by deterministic rules
+                    Latest persisted invoices evaluated by deterministic rules.
+                    Select any row to inspect details and advisory AI
+                    explanation.
                   </p>
                 </div>
                 <button
@@ -342,53 +365,70 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 bg-white">
-                      {filteredRecentInvoices.map((invoice) => (
-                        <tr
-                          key={invoice.id}
-                          className="transition hover:bg-slate-50/80"
-                        >
-                          <td className="py-3.5 pr-3 pl-5 whitespace-nowrap">
-                            <div className="flex items-center gap-1.5">
-                              <span className="font-mono-code text-xs font-semibold text-slate-900">
-                                {invoice.invoiceNumber}
-                              </span>
-                              {invoice.isDemo && (
-                                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
-                                  Demo
+                      {filteredRecentInvoices.map((invoice) => {
+                        const isSelected =
+                          selectedDetail?.invoice.id === invoice.id;
+                        return (
+                          <tr
+                            key={invoice.id}
+                            tabIndex={0}
+                            aria-selected={isSelected}
+                            onClick={() => void handleSelectRow(invoice)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                void handleSelectRow(invoice);
+                              }
+                            }}
+                            className={`cursor-pointer transition focus-visible:bg-indigo-50/70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600 ${
+                              isSelected
+                                ? "bg-indigo-50/60"
+                                : "hover:bg-slate-50"
+                            }`}
+                          >
+                            <td className="py-3.5 pr-3 pl-5 whitespace-nowrap">
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-mono-code text-xs font-semibold text-slate-900">
+                                  {invoice.invoiceNumber}
                                 </span>
-                              )}
-                            </div>
-                            <div className="font-mono-code mt-0.5 text-[11px] text-slate-500">
-                              {invoice.poNumber ?? "No PO"}
-                            </div>
-                          </td>
-                          <td className="px-2.5 py-3.5">
-                            <div className="max-w-[140px] truncate font-medium text-slate-900">
-                              {invoice.vendorName}
-                            </div>
-                            <div className="text-xs text-slate-500">
-                              {invoice.department}
-                            </div>
-                          </td>
-                          <td className="px-3 py-3.5 text-right whitespace-nowrap tabular-nums">
-                            <div className="font-semibold text-slate-900">
-                              {formatCurrency(invoice.amount)}
-                            </div>
-                            <div className="mt-0.5 text-[11px] text-slate-500">
-                              Due {formatDate(invoice.dueDate)}
-                            </div>
-                          </td>
-                          <td className="py-3.5 pr-5 pl-3 whitespace-nowrap">
-                            <div className="flex flex-col items-start gap-1.5">
-                              <RiskBadge
-                                level={invoice.riskLevel}
-                                score={invoice.riskScore}
-                              />
-                              <ApprovalStatusBadge status={invoice.status} />
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
+                                {invoice.isDemo && (
+                                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
+                                    Demo
+                                  </span>
+                                )}
+                              </div>
+                              <div className="font-mono-code mt-0.5 text-[11px] text-slate-500">
+                                {invoice.poNumber ?? "No PO"}
+                              </div>
+                            </td>
+                            <td className="px-2.5 py-3.5">
+                              <div className="max-w-[140px] truncate font-medium text-slate-900">
+                                {invoice.vendorName}
+                              </div>
+                              <div className="text-xs text-slate-500">
+                                {invoice.department}
+                              </div>
+                            </td>
+                            <td className="px-3 py-3.5 text-right whitespace-nowrap tabular-nums">
+                              <div className="font-semibold text-slate-900">
+                                {formatCurrency(invoice.amount)}
+                              </div>
+                              <div className="mt-0.5 text-[11px] text-slate-500">
+                                Due {formatDate(invoice.dueDate)}
+                              </div>
+                            </td>
+                            <td className="py-3.5 pr-5 pl-3 whitespace-nowrap">
+                              <div className="flex flex-col items-start gap-1.5">
+                                <RiskBadge
+                                  level={invoice.riskLevel}
+                                  score={invoice.riskScore}
+                                />
+                                <ApprovalStatusBadge status={invoice.status} />
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -509,6 +549,31 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
               </p>
             </section>
           </div>
+
+          {/* Shared Selected Invoice Inspector */}
+          {selectedDetail && (
+            <InvoiceDetailPanel
+              invoice={selectedDetail.invoice}
+              purchaseOrder={selectedDetail.purchaseOrder}
+              detailLoading={detailLoading}
+              onClose={() => setSelectedDetail(null)}
+              onInvoiceUpdated={(updated) => {
+                setSelectedDetail((prev) =>
+                  prev ? { ...prev, invoice: updated } : prev
+                );
+                setData((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        recentInvoices: prev.recentInvoices.map((item) =>
+                          item.id === updated.id ? updated : item
+                        ),
+                      }
+                    : prev
+                );
+              }}
+            />
+          )}
         </>
       ) : null}
     </div>
