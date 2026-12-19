@@ -1,0 +1,28 @@
+kind = "slides"
+previewPath = "/finguard-ai-deck/"
+title = "FinGuard AI — Project Presentation"
+description = "Executive and technical slide deck presenting FinGuard AI: an intelligent Accounts Payable invoice risk and approval system with deterministic PostgreSQL risk scoring and on-demand Google Gemini advisory explanations."
+version = "1.0.0"
+id = "artifacts/finguard-ai-deck"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/finguard-ai-deck/" ]
+localPort = 23666
+
+[services.development]
+run = "pnpm --filter @workspace/finguard-ai-deck run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/finguard-ai-deck", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/finguard-ai-deck/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "23666"
+BASE_PATH = "/finguard-ai-deck/"

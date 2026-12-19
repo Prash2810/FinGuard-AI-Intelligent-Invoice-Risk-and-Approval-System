@@ -1,0 +1,74 @@
+[
+  {
+    "id": "30c52e03-a497-4764-af7e-029432bdc480",
+    "position": 1,
+    "filepath": "src/pages/slides/Cover.tsx",
+    "title": "FinGuard AI",
+    "description": "Cover",
+    "speakerNotes": ""
+  },
+  {
+    "id": "a913056f-cca0-46fc-8e90-54304907fe08",
+    "position": 2,
+    "filepath": "src/pages/slides/Problem.tsx",
+    "title": "Manual AP Review Misses High-Risk Anomalies",
+    "description": "Problem and value",
+    "speakerNotes": ""
+  },
+  {
+    "id": "57a0c89e-71d3-4eea-b954-5aa4d11d85d5",
+    "position": 3,
+    "filepath": "src/pages/slides/Architecture.tsx",
+    "title": "Three-Stage Full-Stack Architecture",
+    "description": "Architecture flow",
+    "speakerNotes": ""
+  },
+  {
+    "id": "f0955797-64a2-451c-9d1c-4dc2b9c2ddcd",
+    "position": 4,
+    "filepath": "src/pages/slides/Workspace.tsx",
+    "title": "Four Purpose-Built AP Workspace Views",
+    "description": "Workspace views",
+    "speakerNotes": ""
+  },
+  {
+    "id": "57e70935-a644-4408-8167-98ab1eb79089",
+    "position": 5,
+    "filepath": "src/pages/slides/RiskEngine.tsx",
+    "title": "Transparent Deterministic Risk Scoring",
+    "description": "Rules table",
+    "speakerNotes": ""
+  },
+  {
+    "id": "5eb85d60-5b3f-4fb6-a77e-25ef787110e1",
+    "position": 6,
+    "filepath": "src/pages/slides/ScoreBands.tsx",
+    "title": "Clamped 0-100 Score Bands Drive Advisory Routing",
+    "description": "Score bands",
+    "speakerNotes": ""
+  },
+  {
+    "id": "c7b8f8b6-7774-4e6f-b7af-1aee361e368e",
+    "position": 7,
+    "filepath": "src/pages/slides/GeminiAI.tsx",
+    "title": "Strictly Advisory Gemini Explanations",
+    "description": "Gemini safeguards",
+    "speakerNotes": ""
+  },
+  {
+    "id": "5967942e-3f19-4a14-bc66-91fb7a350e47",
+    "position": 8,
+    "filepath": "src/pages/slides/Verification.tsx",
+    "title": "Verified Quality and Autoscale Readiness",
+    "description": "Tests and deployment",
+    "speakerNotes": ""
+  },
+  {
+    "id": "3c427a2b-7f68-48a2-840b-323faea8a2b5",
+    "position": 9,
+    "filepath": "src/pages/slides/Roadmap.tsx",
+    "title": "Implemented Scope and Next-Stage Roadmap",
+    "description": "Scope and roadmap",
+    "speakerNotes": ""
+  }
+]
