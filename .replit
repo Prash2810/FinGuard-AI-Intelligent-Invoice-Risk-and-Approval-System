@@ -46,4 +46,8 @@ externalPort = 3001
 [userenv]
 
 [userenv.shared]
-GEMINI_API_KEY = "[REDACTED]"
+
+[deployment]
+deploymentTarget = "autoscale"
+run = ["npm", "run", "start"]
+build = ["npm", "run", "build"]
